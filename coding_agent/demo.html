@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>BLACKBOXAI Chat - Ask Anything!</title>
+    <style>
+        body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background: #f5f5f5; }
+        #chat-container { background: white; border-radius: 10px; padding: 20px; height: 70vh; overflow-y: auto; border: 1px solid #ddd; }
+        .message { margin: 10px 0; padding: 10px; border-radius: 5px; }
+        .user { background: #007bff; color: white; margin-left: 20%; text-align: right; }
+        .ai { background: #e9ecef; margin-right: 20%; }
+        #input-container { display: flex; margin-top: 20px; }
+        #user-input { flex: 1; padding: 10px; border: 1px solid #ddd; border-radius: 5px; }
+        button { padding: 10px 20px; background: #28a745; color: white; border: none; border-radius: 5px; margin-left: 10px; cursor: pointer; }
+        button:hover { background: #218838; }
+        #status { color: #666; font-style: italic; }
+        h1 { color: #333; }
+        .stream { opacity: 0.8; font-style: italic; }
+    </style>
+</head>
+<body>
+    <h1>🤖 BLACKBOXAI - Ask Anything! (Terminal/Web)</h1>
+    <p id="status">Starting... Run: <code>cd coding_agent &amp;&amp; uvicorn chat_server:app --reload</code> then refresh.</p>
+    <div id="chat-container">
+        <div class="message ai">Hi! I&#39;m BLACKBOXAI. Ask me anything - coding, questions, tasks. Set OPENAI_API_KEY for GPT power.</div>
+    </div>
+    <div id="input-container">
+        <input type="text" id="user-input" placeholder="Type your question... (Ctrl+Enter to send)" autofocus>
+        <button onclick="sendMessage()">Send</button>
+        <button onclick="clearChat()">Clear</button>
+    </div>
+
+    <script>
+        const chatContainer = document.getElementById(&#39;chat-container&#39;);
+        const userInput = document.getElementById(&#39;user-input&#39;);
+        const status = document.getElementById(&#39;status&#39;);
+
+        userInput.addEventListener(&#39;keypress&#39;, (e) => { if (e.key === &#39;Enter&#39; &amp;&amp; !e.ctrlKey) return; if (e.ctrlKey &amp;&amp; e.key === &#39;Enter&#39;) sendMessage(); });
+
+        async function sendMessage() {
+            const task = userInput.value.trim();
+            if (!task) return;
+            addMessage(task, &#39;user&#39;);
+            userInput.value = &#39;&#39;;
+            status.textContent = &#39;AI thinking...&#39;;
+            
+            try {
+                const response = await fetch(&#39;http://localhost:8000/chat&#39;, {
+                    method: &#39;POST&#39;,
+                    headers: { &#39;Content-Type&#39;: &#39;application/json&#39; },
+                    body: JSON.stringify({ task })
+                });
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+                let aiMessage = document.createElement(&#39;div&#39;);
+                aiMessage.className = &#39;message ai&#39;;
+                let content = &#39;&#39;;
+                chatContainer.appendChild(aiMessage);
+                chatContainer.scrollTop = chatContainer.scrollHeight;
+
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+                    const chunk = decoder.decode(value);
+                    const lines = chunk.split(&#39;\n\n&#39;);
+                    for (let line of lines) {
+                        if (line.startsWith(&#39;data: &#39;)) {
+                            try {
+                                const data = JSON.parse(line.slice(6));
+                                content += data.content;
+                                aiMessage.innerHTML = content.replace(/\n/g, &#39;<br>&#39;).replace(/ /g, &#39;&amp;nbsp;&#39;);
+                                chatContainer.scrollTop = chatContainer.scrollHeight;
+                            } catch {}
+                        }
+                    }
+                }
+                status.textContent = &#39;Ready!&#39;;
+            } catch (e) {
+                status.textContent = `Error: ${e}. Ensure server running on localhost:8000.`;
+                addMessage(&#39;Connection error - start server first.&#39;, &#39;ai&#39;);
+            }
+        }
+
+        function addMessage(text, type) {
+            const msg = document.createElement(&#39;div&#39;);
+            msg.className = `message ${type}`;
+            msg.innerHTML = text.replace(/\n/g, &#39;<br>&#39;).replace(/ /g, &#39;&amp;nbsp;&#39;);
+            chatContainer.appendChild(msg);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+
+        async function clearChat() {
+            await fetch(&#39;http://localhost:8000/clear&#39;);
+            chatContainer.innerHTML = &#39;<div class="message ai">Chat cleared! Ask away.</div>&#39;;
+            status.textContent = &#39;Cleared.&#39;;
+        }
+
+        // Auto-check server
+        fetch(&#39;http://localhost:8000/&#39;).then(() => {
+            status.textContent = &#39;Connected! Ask anything.&#39;;
+        }).catch(() => {
+            status.textContent = &#39;Server not running? cd coding_agent &amp;&amp; uvicorn chat_server:app --reload --port 8000&#39;;
+        });
+    </script>
+</body>
+</html>
