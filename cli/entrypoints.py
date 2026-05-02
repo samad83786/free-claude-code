@@ -45,3 +45,10 @@ def init() -> None:
     print(
         "Edit it to set your API keys and model preferences, then run: free-claude-code"
     )
+
+
+def train() -> None:
+    """Run user-trainable CLI loop (registered as `fcc-train`)."""
+    from cli.trainer import main
+
+    raise SystemExit(main())
